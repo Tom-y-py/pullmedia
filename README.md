@@ -1,12 +1,14 @@
 # PullMedia
 
+[![Tests](https://github.com/Tom-y-py/pullmedia/actions/workflows/tests.yml/badge.svg)](https://github.com/Tom-y-py/pullmedia/actions/workflows/tests.yml)
+
 Download batches of YouTube audio and video into tidy folders, with file names that all follow the same pattern.
 
 Downloading many videos at once usually leaves a pile of badly named files. PullMedia lets you check and correct the names first, then saves everything where you want it. It runs on your own computer and opens in your browser. The downloading itself is done by [yt-dlp](https://github.com/yt-dlp/yt-dlp).
 
-![The review table with four songs, ready to download](docs/review.png)
+![Demo: pasting four links, correcting the names and downloading the songs](docs/demo.gif)
 
-![The same four songs downloaded](docs/downloads.png)
+![The finished downloads in dark mode](docs/downloads.png)
 
 ## What it does
 
@@ -88,7 +90,7 @@ These use a fake YouTube. To test against the real one, run `.venv/bin/python -m
 
 Downloading may break YouTube's terms of service, and copyright law still applies. Download only what you have the right to, such as your own videos or freely licensed work. PullMedia is not connected to YouTube or Google.
 
-The songs in the screenshots are by Kevin MacLeod ([incompetech.com](https://incompetech.com)).
+The songs in the pictures are by Kevin MacLeod ([incompetech.com](https://incompetech.com)).
 
 ## Licence
 
