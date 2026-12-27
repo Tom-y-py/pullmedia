@@ -47,7 +47,8 @@ Where the three parts come from, in order:
 |---|---|
 | `pullmedia/naming.py` | Turns video details into safe names and paths |
 | `pullmedia/downloader.py` | The only code that talks to `yt-dlp` |
-| `pullmedia/jobs.py` | Queue, progress, retries, history |
+| `pullmedia/jobs.py` | Queue, progress, retries |
+| `pullmedia/history.py` | Remembers what was downloaded |
 | `pullmedia/server.py` | Web server and security checks |
 | `pullmedia/templates/`, `pullmedia/static/` | The page: plain HTML, CSS, JavaScript |
 | `tests/` | Tests |
@@ -71,7 +72,7 @@ Each step ends with a commit and a stop for review.
 - [x] **1. Prove the downloader.** One audio and one video file downloaded, speed measured.
 - [x] **2. Naming.** Done when tests cover missing albums, hyphens, umlauts, duplicate names and `../` folder names.
 - [x] **3. Lookup and download.** Done when one real song and one short playlist land in the right folders with the right names and tags.
-- [ ] **4. Queue.** Done when tests show 3 at once, a failure that does not stop the rest, a working retry, and history.
+- [x] **4. Queue.** Done when tests show 3 at once, a failure that does not stop the rest, a working retry, and history.
 - [ ] **5. Web server and security.** Done when tests show every attack in the security table is rejected.
 - [ ] **6. Web page.** Done when Playwright runs the full flow from pasting links to finished files.
 - [ ] **7. Publish preparation.** README, MIT licence, screenshots without copyrighted music, and a short legal note. Done when a fresh copy installs and runs from the README alone.
