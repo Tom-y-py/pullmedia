@@ -75,7 +75,7 @@ Each step ends with a commit and a stop for review.
 - [x] **4. Queue.** Done when tests show 3 at once, a failure that does not stop the rest, a working retry, and history.
 - [x] **5. Web server and security.** Done when tests show every attack in the security table is rejected.
 - [x] **6. Web page.** Done when Playwright runs the full flow from pasting links to finished files.
-- [ ] **7. Publish preparation.** README, MIT licence, screenshots without copyrighted music, and a short legal note. Done when a fresh copy installs and runs from the README alone.
+- [x] **7. Publish preparation.** README, MIT licence, screenshots without copyrighted music, and a short legal note. Done when a fresh copy installs and runs from the README alone.
 
 Automated tests use a fake downloader, so they are quick and do not break when YouTube changes. One separate test against real YouTube is run by hand.
 
