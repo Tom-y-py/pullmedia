@@ -116,7 +116,7 @@ def lookup_video(video_id):
     )
 
 
-def download_audio(video, details, root, folder, on_progress=lambda fraction: None):
+def download_audio(video, details, root, folder, playlist_index=None, on_progress=lambda fraction: None):
     options = {
         "format": "ba[ext=m4a]/ba",
         "format_sort": ["lang", "channels:2"],
@@ -129,6 +129,8 @@ def download_audio(video, details, root, folder, on_progress=lambda fraction: No
         audio["\xa9nam"] = details.song
         if details.album.strip():
             audio["\xa9alb"] = details.album
+        if playlist_index is not None:
+            audio["trkn"] = [(playlist_index, 0)]
         audio.save()
 
     name = naming.audio_filename(details)

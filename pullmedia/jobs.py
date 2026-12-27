@@ -106,7 +106,9 @@ class DownloadQueue:
             self._update(job, progress=fraction)
 
         if job.kind == AUDIO:
-            return downloader.download_audio(job.video, job.details, root, job.folder, on_progress)
+            return downloader.download_audio(
+                job.video, job.details, root, job.folder, job.playlist_index, on_progress
+            )
         return downloader.download_video(job.video, root, job.folder, job.playlist_index, on_progress)
 
     def _update(self, job, **changes):

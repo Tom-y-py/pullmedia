@@ -69,9 +69,14 @@ async function lookUpLinks() {
     try {
       const { playlist_folder, video_ids } = await api("/api/links", { link });
       video_ids.forEach((id, position) => {
-        if (rows.has(id)) return;
         const playlist = playlist_folder && { folder: playlist_folder, index: position + 1 };
-        found.push(addRow(id, playlist));
+        const known = rows.get(id);
+        if (!known) {
+          found.push(addRow(id, playlist));
+          return;
+        }
+        if (playlist && !known.playlist) joinPlaylist(known, playlist);
+        if (known.failed) found.push(known);
       });
     } catch (error) {
       failed.push(link);
@@ -113,6 +118,8 @@ function addRow(id, playlist) {
       href: `https://www.youtube.com/watch?v=${id}`, target: "_blank", rel: "noreferrer", textContent: id,
     }),
     detail: element("span", { className: "detail", textContent: "Looking up…" }),
+    retry: element("button", { type: "button", textContent: "Retry", hidden: true }),
+    failed: false,
     artist: field("Artist"),
     album: field("Album"),
     song: field("Song"),
@@ -120,9 +127,10 @@ function addRow(id, playlist) {
   row.album.placeholder = "Single";
   const remove = element("button", { type: "button", className: "remove", textContent: "×", ariaLabel: "Remove from list" });
   remove.addEventListener("click", () => removeRows([row]));
+  row.retry.addEventListener("click", () => lookUpRow(row));
   row.tick.addEventListener("change", updateReview);
   row.node = element("tr", {},
-    cell("", row.tick), cell("source", row.link, row.detail),
+    cell("", row.tick), cell("source", row.link, row.detail, row.retry),
     cell("audio-only", row.artist), cell("audio-only", row.album), cell("audio-only song", row.song),
     cell("", remove));
   rows.set(id, row);
@@ -130,12 +138,24 @@ function addRow(id, playlist) {
   return row;
 }
 
+function joinPlaylist(row, playlist) {
+  row.playlist = playlist;
+  $("rows").append(row.node);
+  if (row.video) showDetail(row);
+}
+
 async function lookUpRow(row) {
+  row.failed = false;
+  row.retry.hidden = true;
+  row.detail.textContent = "Looking up…";
+  row.detail.classList.remove("error");
   try {
     row.video = await api("/api/videos", { video_id: row.id });
   } catch (error) {
     row.detail.textContent = error.message;
     row.detail.classList.add("error");
+    row.failed = true;
+    row.retry.hidden = false;
     return;
   }
   row.link.textContent = row.video.title || row.id;
@@ -149,12 +169,19 @@ async function lookUpRow(row) {
 }
 
 function tickIfNew(row) {
+  row.tick.checked = !isRepeat(row);
+  showDetail(row);
+}
+
+function isRepeat(row) {
   const kind = selectedKind();
-  const repeat = row.video.downloaded.includes(kind) || finished.has(`${kind}:${row.id}`);
-  row.tick.checked = !repeat;
+  return row.video.downloaded.includes(kind) || finished.has(`${kind}:${row.id}`);
+}
+
+function showDetail(row) {
   const notes = [row.video.channel];
   if (row.playlist) notes.push(`${row.playlist.folder}, no. ${row.playlist.index}`);
-  if (repeat) notes.push(`already downloaded as ${kind}`);
+  if (isRepeat(row)) notes.push(`already downloaded as ${selectedKind()}`);
   row.detail.textContent = notes.filter(Boolean).join(" · ");
 }
 

@@ -115,6 +115,12 @@ def test_audio_lands_in_the_folder_with_tags(fake_youtube, tmp_path):
     assert tags["\xa9ART"] == ["Kevin MacLeod"]
     assert tags["\xa9nam"] == ["Monkeys Spinning Monkeys"]
     assert "\xa9alb" not in tags
+    assert "trkn" not in tags
+
+
+def test_playlist_position_becomes_the_track_number(fake_youtube, tmp_path):
+    path = downloader.download_audio(make_video(), DETAILS, tmp_path / "root", "Fun", playlist_index=65535)
+    assert MP4(path)["trkn"] == [(65535, 0)]
 
 
 def test_second_file_with_the_same_name_does_not_overwrite(fake_youtube, tmp_path):

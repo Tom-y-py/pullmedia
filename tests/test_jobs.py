@@ -33,8 +33,8 @@ class FakeDownloads:
         self.errors = {}
         self.started = []
 
-    def audio(self, video, details, root, folder, on_progress):
-        return self.run(video, on_progress)
+    def audio(self, video, details, root, folder, playlist_index, on_progress):
+        return self.run(video, on_progress, playlist_index)
 
     def video(self, video, root, folder, playlist_index, on_progress):
         return self.run(video, on_progress, playlist_index)
@@ -139,9 +139,10 @@ def test_adding_the_same_download_twice_runs_it_once(queue, downloads):
     assert len(queue.snapshot()) == 3
 
 
-def test_playlist_number_reaches_the_video_download(queue, downloads):
+@pytest.mark.parametrize("kind", ["audio", "video"])
+def test_playlist_number_reaches_the_download(queue, downloads, kind):
     downloads.release.set()
-    queue.add(make_job("v", kind="video", playlist_index=7))
+    queue.add(make_job("v", kind=kind, playlist_index=7))
     wait_until(lambda: finished(queue))
     assert downloads.started == [("v", 7)]
 

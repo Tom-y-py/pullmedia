@@ -208,6 +208,39 @@ def test_missing_video_does_not_block_the_others(app_page):
     expect(app_page.get_by_role("button", name="Download 1")).to_be_enabled()
 
 
+@pytest.mark.parametrize("how", ["retry button", "pasting the link again"])
+def test_failed_lookup_can_be_repeated(app_page, youtube, how):
+    title = youtube.titles.pop("song------1")
+    look_up(app_page, link("song------1"))
+    expect(row(app_page, "song------1")).to_contain_text("Video unavailable")
+    youtube.titles["song------1"] = title
+    if how == "retry button":
+        row(app_page, "song------1").get_by_role("button", name="Retry").click()
+    else:
+        look_up(app_page, link("song------1"))
+    expect(app_page.get_by_role("button", name="Download 1")).to_be_enabled()
+    expect(row(app_page, "Sonne")).not_to_contain_text("Video unavailable")
+    expect(app_page.get_by_role("button", name="Retry")).to_be_hidden()
+
+
+def test_song_pasted_alone_joins_its_playlist(app_page, tmp_path):
+    look_up(app_page, link("playlist--2"))
+    song = row(app_page, "Second song")
+    song.get_by_label("Artist").fill("Edited")
+    song.get_by_label("Download this").uncheck()
+    look_up(app_page, PLAYLIST_LINK)
+    expect(row(app_page, "First song").get_by_label("Download this")).to_be_enabled()
+    expect(song.get_by_label("Artist")).to_have_value("Edited")
+    expect(song.get_by_label("Download this")).not_to_be_checked()
+    expect(app_page.locator("#rows a")).to_have_text(["First song", "Second song"])
+    song.get_by_label("Download this").check()
+    app_page.get_by_label("Folder", exact=True).fill("Fun")
+    app_page.get_by_role("button", name="Download 2").click()
+    expect(app_page.get_by_text("2 of 2 done")).to_be_visible()
+    path = tmp_path / "audio/Fun/Best of 1995/Edited-Single-Second_Song.m4a"
+    assert MP4(path)["trkn"] == [(2, 0)]
+
+
 def test_failed_download_can_be_retried(app_page, youtube, tmp_path):
     youtube.failing_downloads = {"song------1"}
     look_up(app_page, link("song------1"))

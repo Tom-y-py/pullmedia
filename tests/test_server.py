@@ -139,6 +139,7 @@ def test_other_links_are_rejected(post, link):
     {"items": [item(video_id="unknown")]}, {"items": [item(kind="exe")]}, {"items": [item(artist=None)]},
     {"items": [item(song="x" * 501)]}, {"items": [item(playlist_index="1")]},
     {"items": [item(playlist_index=True)]}, {"items": [item(playlist_index=-1)]},
+    {"items": [item(playlist_index=65536)]},
 ])
 def test_malformed_requests_are_rejected(post, queue, body):
     post("/api/videos", {"video_id": ID})

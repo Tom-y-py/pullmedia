@@ -21,6 +21,8 @@ PARALLEL_LOOKUPS = 3
 MAX_REQUEST_BYTES = 1024 * 1024
 MAX_TEXT_LENGTH = 500
 MAX_FOLDERS_LISTED = 500
+# The track number tag in an audio file cannot hold more than this.
+MAX_PLAYLIST_INDEX = 65535
 
 SECURITY_HEADERS = {
     "Content-Security-Policy": (
@@ -147,7 +149,7 @@ def create_app(roots, history, queue, port=PORT):
         folder = _text(item, "folder")
         naming.resolve_folder(roots[kind], folder)
         index = item.get("playlist_index")
-        if index is not None and (type(index) is not int or not 0 < index < 100_000):
+        if index is not None and (type(index) is not int or not 0 < index <= MAX_PLAYLIST_INDEX):
             abort(400, "The playlist number is not valid.")
         details = naming.TrackDetails(
             _text(item, "artist"), _text(item, "album"), _text(item, "song")
