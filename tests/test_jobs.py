@@ -67,7 +67,7 @@ def queue(downloads, history, tmp_path):
     queue = DownloadQueue({"audio": tmp_path / "a", "video": tmp_path / "v"}, history)
     yield queue
     downloads.release.set()
-    queue._workers.shutdown(wait=True, cancel_futures=True)
+    queue.close(wait=True)
 
 
 def statuses(queue):

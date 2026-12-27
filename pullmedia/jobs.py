@@ -82,9 +82,9 @@ class DownloadQueue:
                 for job in self._jobs.values()
             ]
 
-    def close(self):
+    def close(self, wait=False):
         """Drop waiting jobs. Downloads already running are left to finish."""
-        self._workers.shutdown(wait=False, cancel_futures=True)
+        self._workers.shutdown(wait=wait, cancel_futures=True)
 
     def _run(self, job):
         self._update(job, status=DOWNLOADING)
