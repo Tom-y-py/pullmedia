@@ -69,7 +69,7 @@ Dependencies: `yt-dlp` with Deno, and Flask. For tests only: pytest and Playwrig
 Each step ends with a commit and a stop for review.
 
 - [x] **1. Prove the downloader.** One audio and one video file downloaded, speed measured.
-- [ ] **2. Naming.** Done when tests cover missing albums, hyphens, umlauts, duplicate names and `../` folder names.
+- [x] **2. Naming.** Done when tests cover missing albums, hyphens, umlauts, duplicate names and `../` folder names.
 - [ ] **3. Lookup and download.** Done when one real song and one short playlist land in the right folders with the right names and tags.
 - [ ] **4. Queue.** Done when tests show 3 at once, a failure that does not stop the rest, a working retry, and history.
 - [ ] **5. Web server and security.** Done when tests show every attack in the security table is rejected.
