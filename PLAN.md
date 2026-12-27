@@ -39,6 +39,9 @@ Where the three parts come from, in order:
 - **Repeats:** a small history file marks videos already downloaded. They start unticked in the review table.
 - **Failures:** one failure does not stop the others. Each shows its reason and a retry button.
 - **Unfinished files:** downloads go to a temporary folder and move to the final folder only when complete.
+- **Cancelling:** a waiting download stops at once, a running one as soon as it can. Nothing unfinished is kept.
+- **Audio files:** playlist position is saved as the track number, and the thumbnail as a square cover.
+- **Output folders:** can be changed in Settings. The locations above are the defaults.
 - **Closing the app:** the queue is not saved. Finished files and history are.
 
 ## Structure
@@ -49,6 +52,8 @@ Where the three parts come from, in order:
 | `pullmedia/downloader.py` | The only code that talks to `yt-dlp` |
 | `pullmedia/jobs.py` | Queue, progress, retries |
 | `pullmedia/history.py` | Remembers what was downloaded |
+| `pullmedia/settings.py` | The output folders and their safety checks |
+| `pullmedia/storage.py` | Reads and writes the history and settings files |
 | `pullmedia/server.py` | Web server and security checks |
 | `pullmedia/templates/`, `pullmedia/static/` | The page: plain HTML, CSS, JavaScript |
 | `tests/` | Tests |
@@ -62,6 +67,7 @@ Dependencies: `yt-dlp` with Deno, mutagen (writes the tags) and Flask. For tests
 | Others on the network reach the app | Listens on `127.0.0.1` only |
 | A website you visit sends commands to the app | Checks the Host and Origin headers, and requires a secret token created at each start |
 | A folder name escapes the download folder | The final path is resolved and must be inside the download folder |
+| The output folder is set to a sensitive place | Hidden folders are refused, also through shortcuts, and the folder must be writable |
 | Links to other sites or internal addresses | Only HTTPS links to known YouTube addresses are accepted |
 | A video title contains code | Titles are always shown as plain text, and the page blocks inline scripts |
 
@@ -81,4 +87,4 @@ Automated tests use a fake downloader, so they are quick and do not break when Y
 
 ## Not in the first version
 
-Other sites, hosting it online, accounts, automatic album lookup from a music database, a settings page, Windows and macOS testing.
+Other sites, hosting it online, accounts, automatic album lookup from a music database, age-restricted and private videos, Windows and macOS testing.

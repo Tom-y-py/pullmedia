@@ -13,8 +13,8 @@ Downloading many videos at once usually leaves a pile of badly named files. Pull
 - Takes any mix of video and playlist links.
 - Saves audio as M4A in its original quality, or video up to 1080p as MP4.
 - Fills in artist, album and song, and lets you correct them one by one or for many rows at once.
-- Writes artist, album and title into the audio file, so music players show them.
-- Downloads three files at a time. If one fails, the rest continue and you can retry it.
+- Writes artist, album, title, playlist position and a square cover into the audio file, so music players show them.
+- Downloads three files at a time. You can cancel any of them. If one fails, the rest continue and you can retry it.
 - Remembers what you already have.
 
 ## File names
@@ -24,7 +24,7 @@ Downloading many videos at once usually leaves a pile of badly named files. Pull
 | Audio | `~/Music/YouTube/Game music/Kevin_MacLeod-Final_Battle-Corruption.m4a` |
 | Video | `~/Videos/YouTube/Talks/2024-03-15 - Channel - Title [videoID].mp4` |
 
-Songs without an album get `Single` in its place. Existing files are never overwritten.
+You can change both main folders under **Settings**. Songs without an album get `Single` in its place. Existing files are never overwritten.
 
 ## Install
 
@@ -69,7 +69,7 @@ YouTube changes often, and yt-dlp is updated to match. Update it with:
 
 - The app listens only on `127.0.0.1`, so other devices cannot reach it.
 - Requests from other websites are rejected, and every action needs a secret token that changes at each start.
-- Only YouTube links are accepted, and files cannot be saved outside the download folders.
+- Only YouTube links are accepted, and files cannot be saved outside the folders in Settings. Hidden folders such as `~/.ssh` are refused there.
 - Titles from YouTube are always shown as plain text.
 
 It is made for a personal computer. There is no login, so other users or programs on the same computer could reach it. Do not put it on a server.
