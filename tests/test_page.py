@@ -230,6 +230,32 @@ def test_already_downloaded_starts_unticked(app_page, history):
     expect(song.get_by_label("Download this")).to_be_checked()
 
 
+def test_back_to_review_keeps_the_edits(app_page, youtube, tmp_path):
+    youtube.failing_downloads = {"playlist--2"}
+    look_up(app_page, link("song------1"), PLAYLIST_LINK)
+    expect(app_page.get_by_role("button", name="Download 3")).to_be_enabled()
+    row(app_page, "Sonne").get_by_label("Album").fill("Mutter")
+    app_page.get_by_label("Folder", exact=True).fill("Fun")
+    app_page.get_by_role("button", name="Download 3").click()
+    expect(app_page.get_by_text("2 of 3 done, 1 failed")).to_be_visible()
+
+    app_page.get_by_role("button", name="Back to review").click()
+    expect(app_page.get_by_role("button", name="Back to review")).to_be_hidden()
+    song = row(app_page, "Sonne")
+    expect(song.get_by_label("Album")).to_have_value("Mutter")
+    expect(song).to_contain_text("already downloaded as audio")
+    expect(song.get_by_label("Download this")).not_to_be_checked()
+    expect(row(app_page, "Second song").get_by_label("Download this")).to_be_checked()
+
+    app_page.get_by_label("Video", exact=True).check()
+    app_page.get_by_label("own subfolder").uncheck()
+    youtube.failing_downloads = set()
+    app_page.get_by_role("button", name="Download 3").click()
+    expect(app_page.get_by_text("5 of 6 done, 1 failed")).to_be_visible()
+    assert len(files(tmp_path / "video")) == 3
+    assert "Fun/Rammstein-Mutter-Sonne.m4a" in files(tmp_path / "audio")
+
+
 def test_page_fits_a_phone(app_page):
     app_page.set_viewport_size({"width": 390, "height": 800})
     look_up(app_page, PLAYLIST_LINK)

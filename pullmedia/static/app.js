@@ -10,6 +10,8 @@ const TOKEN = document.querySelector('meta[name="pullmedia-token"]').content;
 const $ = (id) => document.getElementById(id);
 const rows = new Map();
 const jobItems = new Map();
+const finished = new Set();
+let lastBatch = [];
 let folders = { audio: [], video: [] };
 let polling = false;
 let lookupsTotal = 0;
@@ -148,7 +150,7 @@ async function lookUpRow(row) {
 
 function tickIfNew(row) {
   const kind = selectedKind();
-  const repeat = row.video.downloaded.includes(kind);
+  const repeat = row.video.downloaded.includes(kind) || finished.has(`${kind}:${row.id}`);
   row.tick.checked = !repeat;
   const notes = [row.video.channel];
   if (row.playlist) notes.push(`${row.playlist.folder}, no. ${row.playlist.index}`);
@@ -215,11 +217,26 @@ async function download() {
   try {
     await api("/api/jobs", { items });
     removeRows(chosen);
+    lastBatch = chosen;
+    $("back").hidden = true;
     pollJobs();
   } catch (error) {
     $("download-error").textContent = error.message;
   }
   updateReview();
+}
+
+function backToReview() {
+  for (const row of lastBatch) {
+    if (rows.has(row.id)) continue;
+    rows.set(row.id, row);
+    $("rows").append(row.node);
+    tickIfNew(row);
+  }
+  lastBatch = [];
+  $("back").hidden = true;
+  updateReview();
+  $("review").scrollIntoView();
 }
 
 async function pollJobs() {
@@ -249,6 +266,7 @@ function showSummary(jobs, waiting) {
   if (count("failed")) parts.push(`${count("failed")} failed`);
   $("download-status").textContent = parts.join(", ");
   $("downloads").hidden = !jobs.length;
+  $("back").hidden = waiting > 0 || !lastBatch.length;
   document.title = waiting ? `(${waiting}) PullMedia` : "PullMedia";
 }
 
@@ -271,6 +289,7 @@ function showJob(job) {
     $("jobs").append(item.node);
   }
   const failed = job.status === "failed";
+  if (job.status === "done") finished.add(`${job.kind}:${job.video_id}`);
   item.node.className = job.status;
   item.name.textContent = job.file || job.title || job.video_id;
   item.detail.textContent = failed ? job.error : job.folder;
@@ -315,6 +334,7 @@ $("look-up").addEventListener("click", lookUpLinks);
 $("clear").addEventListener("click", () => removeRows([...rows.values()]));
 $("bulk-apply").addEventListener("click", fillTickedRows);
 $("download").addEventListener("click", download);
+$("back").addEventListener("click", backToReview);
 $("folder").addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !$("download").disabled) download();
 });

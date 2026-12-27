@@ -108,6 +108,7 @@ fieldset { margin: 0; padding: 0; border: 0; }
 fieldset label { display: inline-block; margin-right: .75rem; padding: .4rem 0; }
 legend { padding: 0; }
 
+#download-status { margin-left: auto; }
 #jobs { margin: 0; padding: 0; list-style: none; }
 #jobs li {
   display: grid;
