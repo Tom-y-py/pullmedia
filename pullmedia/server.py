@@ -10,6 +10,7 @@ from werkzeug.exceptions import HTTPException
 
 from pullmedia import downloader, naming
 from pullmedia.jobs import AUDIO, VIDEO, Job
+from pullmedia.pace import Pacer
 from pullmedia.settings import InvalidSetting
 
 log = logging.getLogger(__name__)
@@ -37,11 +38,12 @@ SECURITY_HEADERS = {
 }
 
 
-def create_app(settings, history, queue, port=PORT):
+def create_app(settings, history, queue, port=PORT, pacer=None):
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = MAX_REQUEST_BYTES
     token = secrets.token_urlsafe(32)
     allowed_hosts = {f"{HOST}:{port}", f"localhost:{port}"}
+    pacer = pacer or Pacer()
     videos = {}
     lookups = threading.BoundedSemaphore(PARALLEL_LOOKUPS)
 
@@ -71,6 +73,9 @@ def create_app(settings, history, queue, port=PORT):
             return jsonify(error=error.description), error.code
         if isinstance(error, (downloader.InvalidLink, naming.InvalidFolder, InvalidSetting)):
             return jsonify(error=str(error)), 400
+        if isinstance(error, downloader.RateLimited):
+            pacer.block()
+            return jsonify(error=str(error)), 429
         if isinstance(error, downloader.DownloadFailed):
             return jsonify(error=str(error)), 502
         log.error("Unexpected server error", exc_info=error)
@@ -97,6 +102,7 @@ def create_app(settings, history, queue, port=PORT):
         video_id = _text(_body(), "video_id")
         if not downloader.VIDEO_ID.fullmatch(video_id):
             abort(400, "This is not a video ID.")
+        pacer.wait()
         with lookups:
             video = downloader.lookup_video(video_id)
         videos[video.id] = video

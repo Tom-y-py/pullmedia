@@ -184,7 +184,8 @@ def test_failure_leaves_no_files_and_has_a_readable_reason(fake_youtube, tmp_pat
     [
         (0, None, ["reused lookup"]),
         (0, "HTTP Error 403", ["reused lookup", "new lookup"]),
-        (2 * 60 * 60, None, ["new lookup"]),
+        (4 * 60 * 60, None, ["reused lookup"]),
+        (6 * 60 * 60, None, ["new lookup"]),
     ],
 )
 def test_lookup_is_reused_only_while_it_works(fake_youtube, tmp_path, age, reuse_error, expected_calls):
@@ -192,6 +193,18 @@ def test_lookup_is_reused_only_while_it_works(fake_youtube, tmp_path, age, reuse
     path = downloader.download_audio(make_video(age), DETAILS, tmp_path / "root", "Fun")
     assert path.exists()
     assert fake_youtube.calls == expected_calls
+
+
+@pytest.mark.parametrize("message", [
+    "Sign in to confirm you\u2019re not a bot. Use --cookies",
+    "The current session has been rate-limited by YouTube for up to an hour.",
+    "HTTP Error 429: Too Many Requests",
+])
+def test_block_is_recognised_and_not_tried_again(fake_youtube, tmp_path, message):
+    fake_youtube.error = message
+    with pytest.raises(downloader.RateLimited, match="^YouTube is limiting requests"):
+        downloader.download_audio(make_video(), DETAILS, tmp_path / "root", "Fun")
+    assert fake_youtube.calls == ["reused lookup"]
 
 
 def test_bad_folder_is_rejected_before_downloading(fake_youtube, tmp_path):

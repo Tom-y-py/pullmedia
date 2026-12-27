@@ -12,6 +12,7 @@ from werkzeug.serving import make_server
 
 from pullmedia.history import History
 from pullmedia.jobs import DownloadQueue
+from pullmedia.pace import Pacer
 from pullmedia.server import create_app
 from pullmedia.settings import Settings
 
@@ -35,10 +36,19 @@ class FakeYoutube:
             "attack----1": ATTACK,
         }
         self.failing_downloads = set()
+        self.lookups_until_block = None
+        self.asked = []
         self.hold = threading.Event()
         self.hold.set()
 
     def info(self, video_id):
+        self.asked.append(video_id)
+        if self.lookups_until_block is not None:
+            self.lookups_until_block -= 1
+            if self.lookups_until_block < 0:
+                raise yt_dlp.utils.DownloadError(
+                    f"ERROR: [youtube] {video_id}: Sign in to confirm you\u2019re not a bot. Use --cookies"
+                )
         if video_id not in self.titles:
             raise yt_dlp.utils.DownloadError(f"ERROR: [youtube] {video_id}: Video unavailable")
         channel = ATTACK if video_id.startswith("attack") else "Some Channel"
@@ -109,7 +119,7 @@ def app_page(page, youtube, history, tmp_path, problems):
     queue = DownloadQueue(history)
     listener = socket.create_server(("127.0.0.1", 0))
     port = listener.getsockname()[1]
-    app = create_app(settings, history, queue, port)
+    app = create_app(settings, history, queue, port, Pacer(seconds=0.05))
     server = make_server("127.0.0.1", port, app, threaded=True, fd=listener.fileno())
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
@@ -229,6 +239,53 @@ def test_failed_lookup_can_be_repeated(app_page, youtube, how):
     expect(app_page.get_by_role("button", name="Download 1")).to_be_enabled()
     expect(row(app_page, "Sonne")).not_to_contain_text("Video unavailable")
     expect(app_page.get_by_role("button", name="Retry")).to_be_hidden()
+
+
+def long_playlist(youtube, length):
+    youtube.playlist = [f"long{number:07d}" for number in range(length)]
+    youtube.titles |= {video_id: f"Song {video_id}" for video_id in youtube.playlist}
+
+
+def test_block_pauses_all_lookups_until_continue(app_page, youtube):
+    long_playlist(youtube, 12)
+    youtube.lookups_until_block = 4
+    look_up(app_page, PLAYLIST_LINK)
+    notice = app_page.locator("#paused")
+    expect(notice).to_contain_text("YouTube is limiting requests")
+    expect(app_page.locator("#lookup-status")).to_have_text("Looked up 4 of 12")
+    expect(app_page.get_by_role("button", name="Download 4")).to_be_enabled()
+    expect(app_page.locator("#rows")).not_to_contain_text("cookies")
+    app_page.wait_for_timeout(300)
+    assert len(youtube.asked) <= 4 + 3
+
+    app_page.get_by_role("button", name="Continue").click()
+    expect(notice).to_be_visible()
+    youtube.lookups_until_block = None
+    app_page.get_by_role("button", name="Continue").click()
+    expect(app_page.get_by_role("button", name="Download 12")).to_be_enabled()
+    expect(notice).to_be_hidden()
+    expect(app_page.locator("#lookup-status")).to_have_text("")
+    expect(app_page.locator("#rows a")).to_have_text([f"Song {video_id}" for video_id in youtube.playlist])
+
+
+def test_clearing_the_list_ends_the_pause(app_page, youtube):
+    long_playlist(youtube, 6)
+    youtube.lookups_until_block = 1
+    look_up(app_page, PLAYLIST_LINK)
+    expect(app_page.locator("#paused")).to_be_visible()
+    app_page.get_by_role("button", name="Clear list").click()
+    expect(app_page.locator("#paused")).to_be_hidden()
+    expect(app_page.locator("#lookup-status")).to_have_text("")
+    youtube.lookups_until_block = None
+    look_up(app_page, link("song------1"))
+    expect(app_page.get_by_role("button", name="Download 1")).to_be_enabled()
+
+
+def test_long_list_says_why_it_is_slow(app_page, youtube):
+    long_playlist(youtube, 45)
+    look_up(app_page, PLAYLIST_LINK)
+    expect(app_page.locator("#lookup-status")).to_contain_text("Long lists go slower")
+    expect(app_page.get_by_role("button", name="Download 45")).to_be_enabled()
 
 
 def test_song_pasted_alone_joins_its_playlist(app_page, tmp_path):

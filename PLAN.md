@@ -35,6 +35,7 @@ Where the three parts come from, in order:
 
 - **Quality:** original stereo M4A, not converted. Video up to 1080p as MP4, preferring H.264 because it plays on more devices than AV1.
 - **Speed:** 10 MB request pieces, 3 downloads at once, and each lookup is reused for the download.
+- **Long lists:** 30 lookups at full speed, then one every 15 seconds. If YouTube blocks, all lookups pause until the user continues.
 - **Mixed links:** a video link that also contains a playlist downloads only that video. A playlist link downloads the playlist.
 - **Repeats:** a small history file marks videos already downloaded. They start unticked in the review table.
 - **Failures:** one failure does not stop the others. Each shows its reason and a retry button.
@@ -50,6 +51,7 @@ Where the three parts come from, in order:
 |---|---|
 | `pullmedia/naming.py` | Turns video details into safe names and paths |
 | `pullmedia/downloader.py` | The only code that talks to `yt-dlp` |
+| `pullmedia/pace.py` | Spaces out lookups so YouTube does not block them |
 | `pullmedia/jobs.py` | Queue, progress, retries |
 | `pullmedia/history.py` | Remembers what was downloaded |
 | `pullmedia/settings.py` | The output folders and their safety checks |

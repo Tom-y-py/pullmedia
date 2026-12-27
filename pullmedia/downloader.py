@@ -33,12 +33,14 @@ PARTIAL_FOLDER = ".pullmedia-partial"
 PICTURE_SHARE = 0.9
 
 # YouTube makes a file available a few seconds after the lookup, and its
-# download addresses expire after some hours. Reusing a recent lookup means
+# download addresses expire after about six hours. Reusing a recent lookup means
 # that wait has usually passed by the time the user starts the download.
-LOOKUP_LIFETIME_SECONDS = 60 * 60
+LOOKUP_LIFETIME_SECONDS = 5 * 60 * 60
 
 COVER_TYPES = {".jpg", ".jpeg", ".png", ".webp"}
 COVER_SECONDS = 30
+
+RATE_LIMIT_SIGNS = re.compile(r"not a bot|rate-limited|try again later|HTTP Error 429", re.IGNORECASE)
 
 _place_lock = threading.Lock()
 
@@ -49,6 +51,11 @@ class InvalidLink(ValueError):
 
 class DownloadFailed(Exception):
     pass
+
+
+class RateLimited(DownloadFailed):
+    def __init__(self):
+        super().__init__("YouTube is limiting requests. Wait a while, up to an hour, then try again.")
 
 
 class Cancelled(Exception):
@@ -230,8 +237,9 @@ def _fetch(video, options, is_cancelled):
             with _youtube_dl(options) as ydl:
                 ydl.process_ie_result(copy.deepcopy(video.lookup), download=True)
             return
-        except yt_dlp.utils.YoutubeDLError:
-            pass
+        except yt_dlp.utils.YoutubeDLError as error:
+            if RATE_LIMIT_SIGNS.search(str(error)):
+                raise RateLimited from error
     if is_cancelled():
         raise Cancelled
     _extract(_video_url(video.id), options, download=True)
@@ -278,6 +286,8 @@ def _extract(url, options, download):
         with _youtube_dl(options) as ydl:
             return ydl.extract_info(url, download=download)
     except yt_dlp.utils.YoutubeDLError as error:
+        if RATE_LIMIT_SIGNS.search(str(error)):
+            raise RateLimited from error
         raise DownloadFailed(_readable_error(error)) from error
 
 

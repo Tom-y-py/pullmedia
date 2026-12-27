@@ -87,6 +87,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 #link-errors:empty { display: none; }
 #lookup-status, #download-status, .detail { color: var(--muted); font-size: .875rem; }
 #lookup-status { margin-left: .75rem; }
+#paused { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-top: .75rem; }
 
 .bulk { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .25rem 0 .75rem; }
 .bulk input { flex: 1 1 9rem; max-width: 16rem; }

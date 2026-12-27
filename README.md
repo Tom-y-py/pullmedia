@@ -59,6 +59,10 @@ The page opens at <http://127.0.0.1:8765>. Press Ctrl+C in the terminal to stop.
 
 A video link that also contains a playlist downloads only that video. For the whole playlist, use the playlist's own link.
 
+## Long playlists
+
+YouTube limits how many videos you can look up without an account, to roughly 300 an hour. PullMedia looks up the first 30 at full speed, then one every 15 seconds, so 200 songs take about 45 minutes. If YouTube still refuses, the lookups pause and you can continue later without losing anything, as long as the page stays open.
+
 ## If downloads stop working
 
 YouTube changes often, and yt-dlp is updated to match. Update it with:

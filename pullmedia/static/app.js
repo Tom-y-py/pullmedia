@@ -4,6 +4,8 @@
 // textContent or value, never as HTML.
 
 const PARALLEL_LOOKUPS = 3;
+const LONG_LIST = 30;
+const LIMITED = 429;
 const POLL_MS = 500;
 const ACTIVE = ["queued", "downloading", "cancelling"];
 const TOKEN = document.querySelector('meta[name="pullmedia-token"]').content;
@@ -15,6 +17,9 @@ const finished = new Set();
 let lastBatch = [];
 let folders = { audio: [], video: [] };
 let polling = false;
+let pending = [];
+let activeLookups = 0;
+let paused = false;
 let lookupsTotal = 0;
 let lookupsDone = 0;
 
@@ -35,7 +40,7 @@ async function api(path, body) {
   const data = await reply.json();
   if (!reply.ok) {
     if (reply.status === 403) showConnectionProblem(data.error);
-    throw new Error(data.error);
+    throw Object.assign(new Error(data.error), { status: reply.status });
   }
   $("connection").hidden = true;
   return data;
@@ -65,7 +70,6 @@ async function lookUpLinks() {
   $("lookup-status").textContent = "Reading links…";
 
   const failed = [];
-  const found = [];
   for (const link of links) {
     try {
       const { playlist_folder, video_ids } = await api("/api/links", { link });
@@ -73,11 +77,11 @@ async function lookUpLinks() {
         const playlist = playlist_folder && { folder: playlist_folder, index: position + 1 };
         const known = rows.get(id);
         if (!known) {
-          found.push(addRow(id, playlist));
+          queueLookup(addRow(id, playlist));
           return;
         }
         if (playlist && !known.playlist) joinPlaylist(known, playlist);
-        if (known.failed) found.push(known);
+        if (known.failed) queueLookup(known);
       });
     } catch (error) {
       failed.push(link);
@@ -86,23 +90,56 @@ async function lookUpLinks() {
   }
   $("links").value = failed.join("\n");
   $("look-up").disabled = false;
-  lookupsTotal += found.length;
-  updateReview();
   showLookupStatus();
+}
 
-  const next = async () => {
-    for (let row = found.shift(); row; row = found.shift()) {
-      if (rows.get(row.id) === row) await lookUpRow(row);
+function queueLookup(row) {
+  row.failed = false;
+  row.retry.hidden = true;
+  row.detail.textContent = "Waiting";
+  row.detail.classList.remove("error");
+  pending.push(row);
+  lookupsTotal += 1;
+  updateReview();
+  startLookups();
+}
+
+function startLookups() {
+  while (!paused && pending.length && activeLookups < PARALLEL_LOOKUPS) runLookup(pending.shift());
+  showLookupStatus();
+}
+
+async function runLookup(row) {
+  activeLookups += 1;
+  try {
+    await lookUpRow(row);
+    lookupsDone += 1;
+  } catch (limit) {
+    if (rows.get(row.id) === row) {
+      row.detail.textContent = "Waiting";
+      pending.unshift(row);
+      paused = true;
+      $("paused-reason").textContent = limit.message;
+    } else {
       lookupsDone += 1;
-      showLookupStatus();
     }
-  };
-  await Promise.all(Array.from({ length: PARALLEL_LOOKUPS }, next));
+  }
+  activeLookups -= 1;
+  startLookups();
+}
+
+function continueLookups() {
+  paused = false;
+  startLookups();
 }
 
 function showLookupStatus() {
   if (lookupsDone === lookupsTotal) lookupsDone = lookupsTotal = 0;
-  $("lookup-status").textContent = lookupsTotal ? `Looked up ${lookupsDone} of ${lookupsTotal}` : "";
+  if (!pending.length) paused = false;
+  $("paused").hidden = !paused;
+  let text = lookupsTotal ? `Looked up ${lookupsDone} of ${lookupsTotal}` : "";
+  if (lookupsTotal > LONG_LIST && !paused) text += ". Long lists go slower so YouTube does not block them.";
+  $("lookup-status").textContent = text;
 }
 
 /* Review table */
@@ -118,7 +155,7 @@ function addRow(id, playlist) {
     link: element("a", {
       href: `https://www.youtube.com/watch?v=${id}`, target: "_blank", rel: "noreferrer", textContent: id,
     }),
-    detail: element("span", { className: "detail", textContent: "Looking up…" }),
+    detail: element("span", { className: "detail", textContent: "Waiting" }),
     retry: element("button", { type: "button", textContent: "Retry", hidden: true }),
     failed: false,
     artist: field("Artist"),
@@ -128,7 +165,7 @@ function addRow(id, playlist) {
   row.album.placeholder = "Single";
   const remove = element("button", { type: "button", className: "remove", textContent: "×", ariaLabel: "Remove from list" });
   remove.addEventListener("click", () => removeRows([row]));
-  row.retry.addEventListener("click", () => lookUpRow(row));
+  row.retry.addEventListener("click", () => queueLookup(row));
   row.tick.addEventListener("change", updateReview);
   row.node = element("tr", {},
     cell("", row.tick), cell("source", row.link, row.detail, row.retry),
@@ -146,13 +183,11 @@ function joinPlaylist(row, playlist) {
 }
 
 async function lookUpRow(row) {
-  row.failed = false;
-  row.retry.hidden = true;
   row.detail.textContent = "Looking up…";
-  row.detail.classList.remove("error");
   try {
     row.video = await api("/api/videos", { video_id: row.id });
   } catch (error) {
+    if (error.status === LIMITED) throw error;
     row.detail.textContent = error.message;
     row.detail.classList.add("error");
     row.failed = true;
@@ -191,6 +226,10 @@ function removeRows(gone) {
     row.node.remove();
     rows.delete(row.id);
   }
+  const waiting = pending.filter((row) => rows.get(row.id) === row);
+  lookupsTotal -= pending.length - waiting.length;
+  pending = waiting;
+  showLookupStatus();
   updateReview();
 }
 
@@ -393,6 +432,7 @@ $("look-up").addEventListener("click", lookUpLinks);
 $("clear").addEventListener("click", () => removeRows([...rows.values()]));
 $("bulk-apply").addEventListener("click", fillTickedRows);
 $("download").addEventListener("click", download);
+$("continue").addEventListener("click", continueLookups);
 $("open-settings").addEventListener("click", openSettings);
 $("close-settings").addEventListener("click", () => $("settings").close());
 $("save-settings").addEventListener("click", saveSettings);
