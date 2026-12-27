@@ -1,4 +1,3 @@
-import subprocess
 import time
 from pathlib import Path
 
@@ -61,13 +60,7 @@ def test_other_links_are_rejected(text):
 
 
 @pytest.fixture
-def fake_youtube(monkeypatch, tmp_path):
-    sample = tmp_path / "sample.m4a"
-    subprocess.run(
-        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=duration=1", "-c:a", "aac", sample],
-        check=True,
-    )
-
+def fake_youtube(monkeypatch, sample_audio):
     class FakeYoutubeDL:
         error = None
         reuse_error = None
@@ -92,7 +85,7 @@ def fake_youtube(monkeypatch, tmp_path):
 
         def save(self, error):
             target = Path(self.options["outtmpl"]["default"].replace("%(ext)s", "m4a"))
-            target.write_bytes(sample.read_bytes())
+            target.write_bytes(sample_audio.read_bytes())
             if error:
                 raise yt_dlp.utils.DownloadError(error)
             return {}

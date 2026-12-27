@@ -3,10 +3,85 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <meta name="pullmedia-token" content="{{ token }}">
   <title>PullMedia</title>
+  <link rel="icon" href="{{ url_for('static', filename='icon.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
 </head>
 <body>
-  <h1>PullMedia</h1>
+  <header>
+    <h1>PullMedia</h1>
+    <p id="connection" role="alert" hidden></p>
+  </header>
+
+  <main>
+    <section aria-labelledby="add-title">
+      <h2 id="add-title">Add links</h2>
+      <label for="links">Videos or playlists, one link per line</label>
+      <textarea id="links" rows="4" spellcheck="false" placeholder="https://www.youtube.com/watch?v=…"></textarea>
+      <ul id="link-errors" class="error" role="alert"></ul>
+      <button id="look-up" class="primary" type="button">Look up</button>
+      <span id="lookup-status" role="status"></span>
+    </section>
+
+    <section id="review" aria-labelledby="review-title" hidden>
+      <div class="section-head">
+        <h2 id="review-title">Review</h2>
+        <button id="clear" type="button">Clear list</button>
+      </div>
+
+      <div class="bulk audio-only">
+        <span>Fill in ticked rows:</span>
+        <input id="bulk-artist" aria-label="Artist for ticked rows" placeholder="Artist" maxlength="500">
+        <input id="bulk-album" aria-label="Album for ticked rows" placeholder="Album" maxlength="500">
+        <button id="bulk-apply" type="button">Apply</button>
+      </div>
+
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th><input id="tick-all" type="checkbox" checked aria-label="Tick all"></th>
+              <th>Source</th>
+              <th class="audio-only">Artist</th>
+              <th class="audio-only">Album</th>
+              <th class="audio-only">Song</th>
+              <th><span class="visually-hidden">Remove</span></th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+
+      <div class="save">
+        <fieldset>
+          <legend>Save as</legend>
+          <label><input type="radio" name="kind" value="audio" checked> Audio</label>
+          <label><input type="radio" name="kind" value="video"> Video</label>
+        </fieldset>
+        <div class="folder">
+          <label for="folder">Folder</label>
+          <input id="folder" list="folders" placeholder="Chill" maxlength="500" autocomplete="off" aria-describedby="save-root">
+          <datalist id="folders"></datalist>
+        </div>
+        <button id="download" class="primary" type="button">Download</button>
+        <p id="save-root" class="detail wide" data-audio="{{ save_roots.audio }}" data-video="{{ save_roots.video }}"></p>
+        <label id="subfolder-choice" class="wide" hidden>
+          <input id="subfolder" type="checkbox" checked> Put each playlist in its own subfolder
+        </label>
+        <p id="download-error" class="error wide" role="alert"></p>
+      </div>
+    </section>
+
+    <section id="downloads" aria-labelledby="downloads-title" hidden>
+      <div class="section-head">
+        <h2 id="downloads-title">Downloads</h2>
+        <span id="download-status" role="status"></span>
+      </div>
+      <ul id="jobs"></ul>
+    </section>
+  </main>
 </body>
 </html>

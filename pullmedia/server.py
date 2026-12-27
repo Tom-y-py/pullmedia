@@ -39,6 +39,7 @@ def create_app(roots, history, queue, port=PORT):
     app.config["MAX_CONTENT_LENGTH"] = MAX_REQUEST_BYTES
     token = secrets.token_urlsafe(32)
     allowed_hosts = {f"{HOST}:{port}", f"localhost:{port}"}
+    save_roots = {kind: _short_path(root) for kind, root in roots.items()}
     videos = {}
     lookups = threading.BoundedSemaphore(PARALLEL_LOOKUPS)
 
@@ -75,7 +76,7 @@ def create_app(roots, history, queue, port=PORT):
 
     @app.get("/")
     def index():
-        return render_template("index.html", token=token)
+        return render_template("index.html", token=token, save_roots=save_roots)
 
     @app.post("/api/links")
     def open_link():
@@ -168,6 +169,12 @@ def _text(body, name):
     if not isinstance(value, str) or len(value) > MAX_TEXT_LENGTH:
         abort(400, f"Missing or too long: {name}.")
     return value
+
+
+def _short_path(path):
+    if path.is_relative_to(Path.home()):
+        return f"~/{path.relative_to(Path.home())}"
+    return str(path)
 
 
 def _folders(root):
