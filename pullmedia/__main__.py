@@ -4,12 +4,12 @@ import shutil
 import socket
 import sys
 import webbrowser
-from pathlib import Path
 
 from werkzeug.serving import make_server
 
-from pullmedia.history import History, default_path
-from pullmedia.jobs import AUDIO, VIDEO, DownloadQueue
+from pullmedia import history, settings
+from pullmedia.downloader import PARTIAL_FOLDER
+from pullmedia.jobs import DownloadQueue
 from pullmedia.server import HOST, PORT, create_app
 
 
@@ -19,22 +19,19 @@ def main():
     if not shutil.which("ffmpeg"):
         sys.exit("PullMedia needs ffmpeg. On Debian or Ubuntu: sudo apt install ffmpeg")
 
-    roots = {
-        AUDIO: Path.home() / "Music" / "YouTube",
-        VIDEO: Path.home() / "Videos" / "YouTube",
-    }
-    # Only one copy can hold the port, so two copies never share the history.
+    # Only one copy can hold the port, so two copies never share these files.
     try:
         listener = socket.create_server((HOST, PORT))
     except OSError:
         sys.exit(f"Port {PORT} is in use. PullMedia may already be running: http://{HOST}:{PORT}")
-    history = History(default_path())
-    queue = DownloadQueue(roots, history)
+    past = history.History(history.default_path())
+    folders = settings.Settings(settings.default_path(), settings.default_roots())
+    queue = DownloadQueue(past)
     server = make_server(
-        HOST, PORT, create_app(roots, history, queue), threaded=True, fd=listener.fileno()
+        HOST, PORT, create_app(folders, past, queue), threaded=True, fd=listener.fileno()
     )
-    for root in roots.values():
-        shutil.rmtree(root / ".partial", ignore_errors=True)
+    for root in folders.roots().values():
+        shutil.rmtree(root / PARTIAL_FOLDER, ignore_errors=True)
 
     address = f"http://{HOST}:{PORT}"
     print(f"PullMedia is running at {address}\nPress Ctrl+C to stop.", flush=True)

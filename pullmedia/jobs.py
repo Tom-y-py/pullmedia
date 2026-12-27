@@ -30,6 +30,7 @@ class Job:
     kind: str
     video: downloader.Video
     details: TrackDetails
+    root: Path
     folder: str
     playlist_index: int | None = None
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
@@ -40,9 +41,7 @@ class Job:
 
 
 class DownloadQueue:
-    def __init__(self, roots, history):
-        """roots maps each kind, audio and video, to its download folder."""
-        self._roots = roots
+    def __init__(self, history):
         self._history = history
         self._jobs = {}
         self._lock = threading.Lock()
@@ -50,12 +49,9 @@ class DownloadQueue:
 
     def add(self, job):
         """Queue a job. A repeat of one still in progress returns that one."""
-        if job.kind not in self._roots:
-            raise ValueError(f"Unknown kind: {job.kind}")
         with self._lock:
             for other in self._jobs.values():
-                same = (other.kind, other.video.id, other.folder) == (job.kind, job.video.id, job.folder)
-                if same and other.status in ACTIVE:
+                if _target(other) == _target(job) and other.status in ACTIVE:
                     return other.id
             self._workers.submit(self._run, job)
             self._jobs[job.id] = job
@@ -128,8 +124,6 @@ class DownloadQueue:
         self._update(job, status=DONE, progress=1.0, path=path)
 
     def _download(self, job):
-        root = self._roots[job.kind]
-
         def on_progress(fraction):
             self._update(job, progress=fraction)
 
@@ -139,16 +133,20 @@ class DownloadQueue:
 
         if job.kind == AUDIO:
             return downloader.download_audio(
-                job.video, job.details, root, job.folder, job.playlist_index, on_progress, is_cancelled
+                job.video, job.details, job.root, job.folder, job.playlist_index, on_progress, is_cancelled
             )
         return downloader.download_video(
-            job.video, root, job.folder, job.playlist_index, on_progress, is_cancelled
+            job.video, job.root, job.folder, job.playlist_index, on_progress, is_cancelled
         )
 
     def _update(self, job, **changes):
         with self._lock:
             for name, value in changes.items():
                 setattr(job, name, value)
+
+
+def _target(job):
+    return job.kind, job.video.id, job.root, job.folder
 
 
 def _reason(error):

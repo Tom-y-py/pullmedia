@@ -7,6 +7,7 @@ from pullmedia.downloader import DownloadFailed, Playlist, Video
 from pullmedia.history import History
 from pullmedia.naming import TrackDetails
 from pullmedia.server import MAX_REQUEST_BYTES, TOKEN_HEADER, create_app
+from pullmedia.settings import Settings
 
 ID = "LrM_Y39Gmhk"
 HOME = "http://127.0.0.1:8765"
@@ -48,7 +49,7 @@ def client(tmp_path, queue, monkeypatch):
     roots = {"audio": tmp_path / "audio", "video": tmp_path / "video"}
     history = History(tmp_path / "history.json")
     history.add("audio", ID, "x")
-    return create_app(roots, history, queue).test_client()
+    return create_app(Settings(tmp_path / "settings.json", roots), history, queue).test_client()
 
 
 @pytest.fixture
@@ -118,12 +119,12 @@ def test_every_api_address_needs_the_token(client, sent):
             reply = client.open(path, method=method, json={}, base_url=HOME, headers=headers)
             assert reply.status_code == 403, rule.rule
             checked += 1
-    assert checked == 8
+    assert checked == 9
 
 
 def test_token_is_new_at_each_start(tmp_path):
     pages = [
-        create_app({}, History(tmp_path / "h.json"), FakeQueue()).test_client().get("/", base_url=HOME).text
+        create_app(Settings(tmp_path / "s.json", {}), History(tmp_path / "h.json"), FakeQueue()).test_client().get("/", base_url=HOME).text
         for _ in range(2)
     ]
     assert pages[0] != pages[1]
@@ -164,6 +165,21 @@ def test_unusable_json_is_rejected(client, token, raw):
     assert reply.status_code == 400
 
 
+def test_settings_change_where_new_downloads_go(post, queue, tmp_path):
+    post("/api/videos", {"video_id": ID})
+    post("/api/jobs", {"items": [item()]})
+    folders = {"audio": str(tmp_path / "new"), "video": ""}
+    assert post("/api/settings", folders).json["audio"] == str(tmp_path / "new")
+    post("/api/jobs", {"items": [item()]})
+    assert [job.root for job in queue.jobs] == [tmp_path / "audio", tmp_path / "new"]
+
+
+@pytest.mark.parametrize("body", [{}, {"audio": "/tmp"}, {"audio": 1, "video": ""}, {"audio": "~/.ssh", "video": ""}])
+def test_bad_settings_are_rejected(post, body):
+    reply = post("/api/settings", body)
+    assert reply.status_code == 400 and reply.json["error"]
+
+
 def test_form_posts_and_huge_requests_are_rejected(client, token):
     headers = {TOKEN_HEADER: token}
     form = client.post("/api/jobs", data={"items": "x"}, base_url=HOME, headers=headers)
@@ -197,7 +213,7 @@ def test_errors_are_readable_but_hide_internals(post, monkeypatch):
 
 
 def test_folder_list_hides_working_folders_and_files(client, token, tmp_path):
-    for name in ["Music/Chill", ".partial/tmp"]:
+    for name in ["Music/Chill", ".pullmedia-partial/tmp"]:
         (tmp_path / "audio" / name).mkdir(parents=True)
     (tmp_path / "audio" / "song.m4a").touch()
     reply = client.get("/api/folders", base_url=HOME, headers={TOKEN_HEADER: token})

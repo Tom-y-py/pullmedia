@@ -31,6 +31,20 @@ header { padding-top: 1.5rem; }
 h1 { margin: 0 0 1rem; font-size: 1.5rem; color: var(--accent); }
 h2 { margin: 0 0 .5rem; font-size: 1.125rem; }
 
+dialog {
+  width: min(32rem, calc(100vw - 2rem));
+  padding: 1.25rem;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+dialog::backdrop { background: rgb(0 0 0 / .5); }
+dialog input { margin: .25rem 0 .75rem; }
+dialog p { margin: 0 0 .75rem; }
+dialog p:empty { display: none; }
+.dialog-buttons { display: flex; justify-content: flex-end; gap: .5rem; }
+
 #connection {
   margin: 0 0 1rem;
   padding: .625rem 1rem;

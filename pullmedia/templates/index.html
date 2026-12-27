@@ -12,7 +12,10 @@
 </head>
 <body>
   <header>
-    <h1>PullMedia</h1>
+    <div class="section-head">
+      <h1>PullMedia</h1>
+      <button id="open-settings" type="button">Settings</button>
+    </div>
     <p id="connection" role="alert" hidden></p>
   </header>
 
@@ -85,5 +88,19 @@
       <ul id="jobs"></ul>
     </section>
   </main>
+
+  <dialog id="settings" aria-labelledby="settings-title">
+    <h2 id="settings-title">Settings</h2>
+    <label for="audio-root">Save audio in</label>
+    <input id="audio-root" maxlength="500" spellcheck="false" autocomplete="off">
+    <label for="video-root">Save video in</label>
+    <input id="video-root" maxlength="500" spellcheck="false" autocomplete="off">
+    <p class="detail">Leave a field empty to use the default. Files you already have are not moved.</p>
+    <p id="settings-error" class="error" role="alert"></p>
+    <div class="dialog-buttons">
+      <button id="close-settings" type="button">Close</button>
+      <button id="save-settings" class="primary" type="button">Save</button>
+    </div>
+  </dialog>
 </body>
 </html>

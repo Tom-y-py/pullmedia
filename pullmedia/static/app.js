@@ -362,6 +362,28 @@ async function loadFolders() {
   }
 }
 
+function openSettings() {
+  for (const kind of ["audio", "video"]) $(`${kind}-root`).value = $("save-root").dataset[kind];
+  $("settings-error").textContent = "";
+  $("settings").showModal();
+}
+
+async function saveSettings() {
+  $("settings-error").textContent = "";
+  $("save-settings").disabled = true;
+  try {
+    const shown = await api("/api/settings", { audio: $("audio-root").value, video: $("video-root").value });
+    Object.assign($("save-root").dataset, shown);
+    $("settings").close();
+    showFolders();
+    loadFolders();
+  } catch (error) {
+    $("settings-error").textContent = error.message;
+  } finally {
+    $("save-settings").disabled = false;
+  }
+}
+
 function showFolders() {
   $("save-root").textContent = `Saved inside ${$("save-root").dataset[selectedKind()]}`;
   $("folders").replaceChildren(...folders[selectedKind()].map((value) => element("option", { value })));
@@ -371,6 +393,9 @@ $("look-up").addEventListener("click", lookUpLinks);
 $("clear").addEventListener("click", () => removeRows([...rows.values()]));
 $("bulk-apply").addEventListener("click", fillTickedRows);
 $("download").addEventListener("click", download);
+$("open-settings").addEventListener("click", openSettings);
+$("close-settings").addEventListener("click", () => $("settings").close());
+$("save-settings").addEventListener("click", saveSettings);
 $("cancel-all").addEventListener("click", () => act("/api/jobs/cancel", $("cancel-all")));
 $("back").addEventListener("click", backToReview);
 $("folder").addEventListener("keydown", (event) => {

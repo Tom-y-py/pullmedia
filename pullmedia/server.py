@@ -10,6 +10,7 @@ from werkzeug.exceptions import HTTPException
 
 from pullmedia import downloader, naming
 from pullmedia.jobs import AUDIO, VIDEO, Job
+from pullmedia.settings import InvalidSetting
 
 log = logging.getLogger(__name__)
 
@@ -36,12 +37,11 @@ SECURITY_HEADERS = {
 }
 
 
-def create_app(roots, history, queue, port=PORT):
+def create_app(settings, history, queue, port=PORT):
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = MAX_REQUEST_BYTES
     token = secrets.token_urlsafe(32)
     allowed_hosts = {f"{HOST}:{port}", f"localhost:{port}"}
-    save_roots = {kind: _short_path(root) for kind, root in roots.items()}
     videos = {}
     lookups = threading.BoundedSemaphore(PARALLEL_LOOKUPS)
 
@@ -69,7 +69,7 @@ def create_app(roots, history, queue, port=PORT):
     def report_error(error):
         if isinstance(error, HTTPException):
             return jsonify(error=error.description), error.code
-        if isinstance(error, (downloader.InvalidLink, naming.InvalidFolder)):
+        if isinstance(error, (downloader.InvalidLink, naming.InvalidFolder, InvalidSetting)):
             return jsonify(error=str(error)), 400
         if isinstance(error, downloader.DownloadFailed):
             return jsonify(error=str(error)), 502
@@ -78,7 +78,7 @@ def create_app(roots, history, queue, port=PORT):
 
     @app.get("/")
     def index():
-        return render_template("index.html", token=token, save_roots=save_roots)
+        return render_template("index.html", token=token, save_roots=settings.shown())
 
     @app.post("/api/links")
     def open_link():
@@ -118,7 +118,8 @@ def create_app(roots, history, queue, port=PORT):
             abort(400, "Nothing to download.")
         # All items are checked before the first is queued, so a mistake in
         # one row never leaves half a batch running.
-        jobs = [_read_job(item) for item in items]
+        roots = settings.roots()
+        jobs = [_read_job(item, roots) for item in items]
         return jsonify(ids=[queue.add(job) for job in jobs])
 
     @app.get("/api/jobs")
@@ -148,9 +149,15 @@ def create_app(roots, history, queue, port=PORT):
 
     @app.get("/api/folders")
     def list_folders():
-        return jsonify({kind: _folders(root) for kind, root in roots.items()})
+        return jsonify({kind: _folders(root) for kind, root in settings.roots().items()})
 
-    def _read_job(item):
+    @app.post("/api/settings")
+    def change_settings():
+        body = _body()
+        settings.update({kind: _text(body, kind) for kind in (AUDIO, VIDEO)})
+        return jsonify(settings.shown())
+
+    def _read_job(item, roots):
         if not isinstance(item, dict):
             abort(400, "The request is not valid.")
         kind = _text(item, "kind")
@@ -167,7 +174,7 @@ def create_app(roots, history, queue, port=PORT):
         details = naming.TrackDetails(
             _text(item, "artist"), _text(item, "album"), _text(item, "song")
         )
-        return Job(kind, video, details, folder, index)
+        return Job(kind, video, details, roots[kind], folder, index)
 
     return app
 
@@ -184,12 +191,6 @@ def _text(body, name):
     if not isinstance(value, str) or len(value) > MAX_TEXT_LENGTH:
         abort(400, f"Missing or too long: {name}.")
     return value
-
-
-def _short_path(path):
-    if path.is_relative_to(Path.home()):
-        return f"~/{path.relative_to(Path.home())}"
-    return str(path)
 
 
 def _folders(root):

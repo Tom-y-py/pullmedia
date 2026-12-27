@@ -13,6 +13,7 @@ from werkzeug.serving import make_server
 from pullmedia.history import History
 from pullmedia.jobs import DownloadQueue
 from pullmedia.server import create_app
+from pullmedia.settings import Settings
 
 ATTACK = "<img src=x onerror=window.hacked=1><script>window.hacked=1</script>"
 PLAYLIST_LINK = "https://www.youtube.com/playlist?list=PL123"
@@ -104,10 +105,11 @@ def problems():
 @pytest.fixture
 def app_page(page, youtube, history, tmp_path, problems):
     roots = {"audio": tmp_path / "audio", "video": tmp_path / "video"}
-    queue = DownloadQueue(roots, history)
+    settings = Settings(tmp_path / "settings.json", roots)
+    queue = DownloadQueue(history)
     listener = socket.create_server(("127.0.0.1", 0))
     port = listener.getsockname()[1]
-    app = create_app(roots, history, queue, port)
+    app = create_app(settings, history, queue, port)
     server = make_server("127.0.0.1", port, app, threaded=True, fd=listener.fileno())
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
@@ -316,6 +318,28 @@ def test_back_to_review_keeps_the_edits(app_page, youtube, tmp_path):
     expect(app_page.get_by_text("5 of 6 done, 1 failed")).to_be_visible()
     assert len(files(tmp_path / "video")) == 3
     assert "Fun/Rammstein-Mutter-Sonne.m4a" in files(tmp_path / "audio")
+
+
+def test_output_folder_can_be_changed(app_page, tmp_path):
+    app_page.get_by_role("button", name="Settings").click()
+    audio = app_page.get_by_label("Save audio in")
+    expect(audio).to_have_value(str(tmp_path / "audio"))
+    audio.fill(str(tmp_path / "missing" / "folder"))
+    app_page.get_by_role("button", name="Save", exact=True).click()
+    expect(app_page.locator("#settings-error")).to_contain_text("does not exist")
+    audio.fill(str(tmp_path / "New place"))
+    app_page.get_by_role("button", name="Save", exact=True).click()
+    expect(app_page.get_by_role("dialog")).to_be_hidden()
+
+    look_up(app_page, link("song------1"))
+    expect(app_page.locator("#save-root")).to_have_text(f"Saved inside {tmp_path / 'New place'}")
+    app_page.get_by_label("Folder", exact=True).fill("Fun")
+    app_page.get_by_role("button", name="Download 1").click()
+    expect(app_page.get_by_text("1 of 1 done")).to_be_visible()
+    assert files(tmp_path / "New place") == ["Fun/Rammstein-Single-Sonne.m4a"]
+    app_page.reload()
+    app_page.get_by_role("button", name="Settings").click()
+    expect(audio).to_have_value(str(tmp_path / "New place"))
 
 
 def test_page_fits_a_phone(app_page):

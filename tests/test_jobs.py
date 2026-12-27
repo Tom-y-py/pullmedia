@@ -15,7 +15,7 @@ from pullmedia.naming import TrackDetails
 def make_job(video_id, kind="audio", folder="Music", **extra):
     details = TrackDetails("Artist", "", video_id)
     video = Video(video_id, video_id, "Channel", None, 1, details, {}, 0)
-    return Job(kind, video, details, folder, **extra)
+    return Job(kind, video, details, Path("/root"), folder, **extra)
 
 
 def wait_until(condition):
@@ -65,8 +65,8 @@ def history(tmp_path):
 
 
 @pytest.fixture
-def queue(downloads, history, tmp_path):
-    queue = DownloadQueue({"audio": tmp_path / "a", "video": tmp_path / "v"}, history)
+def queue(downloads, history):
+    queue = DownloadQueue(history)
     yield queue
     downloads.release.set()
     queue.close(wait=True)

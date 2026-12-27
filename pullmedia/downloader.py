@@ -25,6 +25,10 @@ PLAYLIST_ID = re.compile(r"[A-Za-z0-9_-]{2,64}")
 # YouTube slows down one long request; pieces of this size avoid that.
 CHUNK_BYTES = 10 * 1024 * 1024
 
+# Unfinished files live here, inside the folder the user chose. It is emptied
+# at each start, so the name must never match a folder of the user's own.
+PARTIAL_FOLDER = ".pullmedia-partial"
+
 # A video arrives as a large picture stream, then a small sound stream.
 PICTURE_SHARE = 0.9
 
@@ -178,7 +182,7 @@ def download_video(
 def _download(video, options, root, folder, name, on_progress, is_cancelled, finish=None):
     target_folder = naming.resolve_folder(root, folder)
     # Kept inside root so the finished file can be moved in one instant step.
-    partial = Path(root) / ".partial"
+    partial = Path(root) / PARTIAL_FOLDER
     partial.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=partial) as work:
         options = options | {
