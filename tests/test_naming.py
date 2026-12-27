@@ -1,6 +1,6 @@
 import pytest
 
-from app.naming import (
+from pullmedia.naming import (
     InvalidFolder,
     TrackDetails,
     audio_filename,

@@ -11,7 +11,7 @@ import deno
 import yt_dlp
 from mutagen.mp4 import MP4
 
-from app import naming
+from pullmedia import naming
 
 VIDEO_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"}
 SHORT_HOST = "youtu.be"

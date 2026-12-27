@@ -1,4 +1,4 @@
-# Build plan
+# PullMedia build plan
 
 A local web app that downloads batches of YouTube audio and video into folders you choose, with consistent file names. It is built on `yt-dlp`. Audio is the main use, video is an option.
 
@@ -45,11 +45,11 @@ Where the three parts come from, in order:
 
 | File | Job |
 |---|---|
-| `app/naming.py` | Turns video details into safe names and paths |
-| `app/downloader.py` | The only code that talks to `yt-dlp` |
-| `app/jobs.py` | Queue, progress, retries, history |
-| `app/server.py` | Web server and security checks |
-| `app/templates/`, `app/static/` | The page: plain HTML, CSS, JavaScript |
+| `pullmedia/naming.py` | Turns video details into safe names and paths |
+| `pullmedia/downloader.py` | The only code that talks to `yt-dlp` |
+| `pullmedia/jobs.py` | Queue, progress, retries, history |
+| `pullmedia/server.py` | Web server and security checks |
+| `pullmedia/templates/`, `pullmedia/static/` | The page: plain HTML, CSS, JavaScript |
 | `tests/` | Tests |
 
 Dependencies: `yt-dlp` with Deno, mutagen (writes the tags) and Flask. For tests only: pytest and Playwright. `ffmpeg` must be installed on the system.

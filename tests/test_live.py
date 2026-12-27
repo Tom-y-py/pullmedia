@@ -5,7 +5,7 @@ import subprocess
 import pytest
 from mutagen.mp4 import MP4
 
-from app import downloader
+from pullmedia import downloader
 
 pytestmark = pytest.mark.live
 

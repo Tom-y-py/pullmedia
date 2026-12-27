@@ -6,9 +6,9 @@ import pytest
 import yt_dlp
 from mutagen.mp4 import MP4
 
-from app import downloader
-from app.downloader import DownloadFailed, InvalidLink, Link, parse_link
-from app.naming import InvalidFolder, TrackDetails
+from pullmedia import downloader
+from pullmedia.downloader import DownloadFailed, InvalidLink, Link, parse_link
+from pullmedia.naming import InvalidFolder, TrackDetails
 
 ID = "LrM_Y39Gmhk"
 DETAILS = TrackDetails("Kevin MacLeod", "", "Monkeys Spinning Monkeys")
