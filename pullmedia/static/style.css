@@ -112,7 +112,7 @@ legend { padding: 0; }
 #jobs { margin: 0; padding: 0; list-style: none; }
 #jobs li {
   display: grid;
-  grid-template-columns: 1fr 9rem 7rem;
+  grid-template-columns: 1fr 9rem 5.5rem 6rem;
   align-items: center;
   gap: .25rem 1rem;
   padding: .6rem 0;
@@ -120,6 +120,9 @@ legend { padding: 0; }
 }
 #jobs .name { overflow-wrap: anywhere; line-height: 1.35; }
 #jobs .state { text-align: right; font-size: .875rem; }
+#jobs .action { text-align: right; }
+#jobs .action button { padding: .2rem .7rem; }
+td.source button { margin-top: .35rem; padding: .2rem .7rem; }
 #jobs .done .state { color: var(--accent); font-weight: 600; }
 progress { width: 100%; height: .5rem; appearance: none; border: 0; border-radius: 4px; overflow: hidden; background: var(--line); }
 progress::-webkit-progress-bar { background: var(--line); }
@@ -130,6 +133,6 @@ progress::-moz-progress-bar { background: var(--accent); }
 
 @media (max-width: 40rem) {
   .save { grid-template-columns: 1fr; align-items: stretch; }
-  #jobs li { grid-template-columns: 1fr auto; }
+  #jobs li { grid-template-columns: 1fr auto auto; }
   #jobs .name { grid-column: 1 / -1; }
 }

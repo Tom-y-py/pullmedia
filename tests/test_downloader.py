@@ -1,3 +1,4 @@
+import subprocess
 import time
 from pathlib import Path
 
@@ -60,11 +61,13 @@ def test_other_links_are_rejected(text):
 
 
 @pytest.fixture
-def fake_youtube(monkeypatch, sample_audio):
+def fake_youtube(monkeypatch, sample_audio, sample_thumbnail):
     class FakeYoutubeDL:
         error = None
         reuse_error = None
         calls = []
+        thumbnail = sample_thumbnail.read_bytes()
+        on_save = staticmethod(lambda options: None)
 
         def __init__(self, options):
             self.options = options
@@ -86,6 +89,9 @@ def fake_youtube(monkeypatch, sample_audio):
         def save(self, error):
             target = Path(self.options["outtmpl"]["default"].replace("%(ext)s", "m4a"))
             target.write_bytes(sample_audio.read_bytes())
+            if self.options.get("writethumbnail") and self.thumbnail:
+                target.with_suffix(".webp").write_bytes(self.thumbnail)
+            FakeYoutubeDL.on_save(self.options)
             if error:
                 raise yt_dlp.utils.DownloadError(error)
             return {}
@@ -121,6 +127,42 @@ def test_audio_lands_in_the_folder_with_tags(fake_youtube, tmp_path):
 def test_playlist_position_becomes_the_track_number(fake_youtube, tmp_path):
     path = downloader.download_audio(make_video(), DETAILS, tmp_path / "root", "Fun", playlist_index=65535)
     assert MP4(path)["trkn"] == [(65535, 0)]
+
+
+def test_cover_is_the_square_middle_of_the_thumbnail(fake_youtube, tmp_path):
+    path = downloader.download_audio(make_video(), DETAILS, tmp_path / "root", "Fun")
+    cover = tmp_path / "cover.jpg"
+    cover.write_bytes(MP4(path)["covr"][0])
+    size = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,width,height", "-of", "csv=p=0", cover],
+        check=True, capture_output=True, text=True,
+    ).stdout.strip()
+    assert size == "mjpeg,180,180"
+
+
+@pytest.mark.parametrize("thumbnail", [None, b"not a picture"])
+def test_song_is_kept_when_the_cover_is_missing_or_broken(fake_youtube, tmp_path, thumbnail):
+    fake_youtube.thumbnail = thumbnail
+    path = downloader.download_audio(make_video(), DETAILS, tmp_path / "root", "Fun")
+    assert "covr" not in MP4(path)
+    assert MP4(path)["\xa9nam"] == ["Monkeys Spinning Monkeys"]
+
+
+@pytest.mark.parametrize("during", ["download", "tagging"])
+def test_cancelling_leaves_no_files(fake_youtube, tmp_path, during):
+    cancelled = []
+
+    def on_save(options):
+        cancelled.append(True)
+        if during == "download":
+            options["progress_hooks"][0]({"status": "downloading"})
+
+    fake_youtube.on_save = staticmethod(on_save)
+    root = tmp_path / "root"
+    with pytest.raises(downloader.Cancelled):
+        downloader.download_audio(make_video(), DETAILS, root, "Fun", is_cancelled=lambda: bool(cancelled))
+    assert [p for p in root.rglob("*") if p.is_file()] == []
+    assert fake_youtube.calls == ["reused lookup"]
 
 
 def test_second_file_with_the_same_name_does_not_overwrite(fake_youtube, tmp_path):

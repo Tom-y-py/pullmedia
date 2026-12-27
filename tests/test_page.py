@@ -34,6 +34,8 @@ class FakeYoutube:
             "attack----1": ATTACK,
         }
         self.failing_downloads = set()
+        self.hold = threading.Event()
+        self.hold.set()
 
     def info(self, video_id):
         if video_id not in self.titles:
@@ -69,6 +71,10 @@ class FakeYoutubeDL:
     def process_ie_result(self, info, download):
         if info["id"] in self.youtube.failing_downloads:
             raise yt_dlp.utils.DownloadError(f"ERROR: Connection lost {ATTACK}")
+        while not self.youtube.hold.wait(0.01):
+            self.options["progress_hooks"][0]({
+                "status": "downloading", "filename": "x", "total_bytes": 100, "downloaded_bytes": 40,
+            })
         extension = "mp4" if "merge_output_format" in self.options else "m4a"
         target = self.options["outtmpl"]["default"].replace("%(ext)s", extension)
         Path(target).write_bytes(self.youtube.sample.read_bytes())
@@ -251,6 +257,29 @@ def test_failed_download_can_be_retried(app_page, youtube, tmp_path):
     app_page.get_by_role("button", name="Retry").click()
     expect(app_page.get_by_text("1 of 1 done")).to_be_visible()
     assert files(tmp_path / "audio") == ["Fun/Rammstein-Single-Sonne.m4a"]
+
+
+def test_cancel_one_then_all_then_retry(app_page, youtube, tmp_path):
+    youtube.hold.clear()
+    look_up(app_page, link("song------1"), PLAYLIST_LINK)
+    app_page.get_by_label("Folder", exact=True).fill("Fun")
+    app_page.get_by_role("button", name="Download 3").click()
+    song = app_page.locator("#jobs li").filter(has_text="Sonne")
+    expect(song).to_contain_text("40%")
+    song.get_by_role("button", name="Cancel").click()
+    expect(song).to_contain_text("Cancelled")
+    expect(app_page.get_by_role("button", name="Back to review")).to_be_hidden()
+    app_page.get_by_role("button", name="Cancel all").click()
+    expect(app_page.get_by_text("0 of 3 done, 3 cancelled")).to_be_visible()
+    expect(app_page.get_by_role("button", name="Cancel all")).to_be_hidden()
+    assert files(tmp_path / "audio") == []
+
+    youtube.hold.set()
+    song.get_by_role("button", name="Retry").click()
+    expect(app_page.get_by_text("1 of 3 done, 2 cancelled")).to_be_visible()
+    assert files(tmp_path / "audio") == ["Fun/Rammstein-Single-Sonne.m4a"]
+    app_page.get_by_role("button", name="Back to review").click()
+    expect(app_page.get_by_role("button", name="Download 2")).to_be_enabled()
 
 
 def test_already_downloaded_starts_unticked(app_page, history):

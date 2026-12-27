@@ -1,6 +1,7 @@
 """Uses the real YouTube. Run by hand: python -m pytest -m live -s"""
 import json
 import subprocess
+import time
 
 import pytest
 from mutagen.mp4 import MP4
@@ -28,7 +29,8 @@ def test_song(tmp_path):
     path = downloader.download_audio(video, video.details, tmp_path, "Fun")
     print(f"\n{path.relative_to(tmp_path)} {streams(path)}")
     assert path.parent == tmp_path / "Fun"
-    assert [s["codec_name"] for s in streams(path)] == ["aac"]
+    assert streams(path)[0]["codec_name"] == "aac"
+    assert MP4(path)["covr"][0][:2] == b"\xff\xd8"
     assert MP4(path)["\xa9nam"] == [video.details.song]
 
 
@@ -51,6 +53,23 @@ def test_video(tmp_path):
     assert streams(path)[0]["codec_name"] == "h264"
     assert streams(path)[0]["height"] == 1080
     assert seen == sorted(seen)
+
+
+def test_cancelling_a_running_video(tmp_path):
+    video = downloader.lookup_video(downloader.parse_link(VIDEO).id)
+    seen = []
+    cancelled_at = []
+
+    def is_cancelled():
+        if not cancelled_at and seen and seen[-1] > 0.1:
+            cancelled_at.append(time.monotonic())
+        return bool(cancelled_at)
+
+    with pytest.raises(downloader.Cancelled):
+        downloader.download_video(video, tmp_path, "Films", on_progress=seen.append, is_cancelled=is_cancelled)
+    print(f"\nstopped at {seen[-1]:.0%}, {time.monotonic() - cancelled_at[0]:.2f}s after cancelling")
+    assert seen[-1] < 0.5
+    assert [p for p in tmp_path.rglob("*") if p.is_file()] == []
 
 
 def test_missing_video_has_a_readable_reason():

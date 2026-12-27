@@ -19,6 +19,10 @@ QUEUED = "queued"
 DOWNLOADING = "downloading"
 DONE = "done"
 FAILED = "failed"
+CANCELLING = "cancelling"
+CANCELLED = "cancelled"
+
+ACTIVE = (QUEUED, DOWNLOADING, CANCELLING)
 
 
 @dataclass
@@ -51,7 +55,7 @@ class DownloadQueue:
         with self._lock:
             for other in self._jobs.values():
                 same = (other.kind, other.video.id, other.folder) == (job.kind, job.video.id, job.folder)
-                if same and other.status in (QUEUED, DOWNLOADING):
+                if same and other.status in ACTIVE:
                     return other.id
             self._workers.submit(self._run, job)
             self._jobs[job.id] = job
@@ -60,10 +64,26 @@ class DownloadQueue:
     def retry(self, job_id):
         with self._lock:
             job = self._jobs[job_id]
-            if job.status != FAILED:
+            if job.status not in (FAILED, CANCELLED):
                 return
             self._workers.submit(self._run, job)
             job.status, job.progress, job.error = QUEUED, 0.0, None
+
+    def cancel(self, job_id):
+        """A waiting job stops at once, a running one as soon as it can."""
+        with self._lock:
+            self._cancel(self._jobs[job_id])
+
+    def cancel_all(self):
+        with self._lock:
+            for job in self._jobs.values():
+                self._cancel(job)
+
+    def _cancel(self, job):
+        if job.status == QUEUED:
+            job.status = CANCELLED
+        elif job.status == DOWNLOADING:
+            job.status = CANCELLING
 
     def snapshot(self):
         with self._lock:
@@ -87,9 +107,17 @@ class DownloadQueue:
         self._workers.shutdown(wait=wait, cancel_futures=True)
 
     def _run(self, job):
-        self._update(job, status=DOWNLOADING)
+        with self._lock:
+            # A job that was cancelled while waiting, and perhaps retried
+            # since, can still have an old turn in line. Only one may run.
+            if job.status != QUEUED:
+                return
+            job.status = DOWNLOADING
         try:
             path = self._download(job)
+        except downloader.Cancelled:
+            self._update(job, status=CANCELLED, progress=0.0)
+            return
         except Exception as error:
             self._update(job, status=FAILED, error=_reason(error))
             return
@@ -105,11 +133,17 @@ class DownloadQueue:
         def on_progress(fraction):
             self._update(job, progress=fraction)
 
+        def is_cancelled():
+            with self._lock:
+                return job.status == CANCELLING
+
         if job.kind == AUDIO:
             return downloader.download_audio(
-                job.video, job.details, root, job.folder, job.playlist_index, on_progress
+                job.video, job.details, root, job.folder, job.playlist_index, on_progress, is_cancelled
             )
-        return downloader.download_video(job.video, root, job.folder, job.playlist_index, on_progress)
+        return downloader.download_video(
+            job.video, root, job.folder, job.playlist_index, on_progress, is_cancelled
+        )
 
     def _update(self, job, **changes):
         with self._lock:

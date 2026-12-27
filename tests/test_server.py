@@ -24,6 +24,11 @@ class FakeQueue:
         if job_id not in [job.id for job in self.jobs]:
             raise KeyError(job_id)
 
+    cancel = retry
+
+    def cancel_all(self):
+        pass
+
     def snapshot(self):
         return []
 
@@ -75,7 +80,10 @@ def test_full_flow(post, queue):
     reply = post("/api/jobs", {"items": [item(artist="Fixed", folder="Music/Fun")]})
     assert reply.json == {"ids": [queue.jobs[0].id]}
     assert queue.jobs[0].details.artist == "Fixed"
-    assert post(f"/api/jobs/{queue.jobs[0].id}/retry", {}).status_code == 200
+    for action in ["retry", "cancel"]:
+        assert post(f"/api/jobs/{queue.jobs[0].id}/{action}", {}).status_code == 200
+        assert post(f"/api/jobs/unknown/{action}", {}).status_code == 404
+    assert post("/api/jobs/cancel", {}).status_code == 200
 
 
 def test_playlist_name_from_youtube_is_made_safe(post):
@@ -110,7 +118,7 @@ def test_every_api_address_needs_the_token(client, sent):
             reply = client.open(path, method=method, json={}, base_url=HOME, headers=headers)
             assert reply.status_code == 403, rule.rule
             checked += 1
-    assert checked == 6
+    assert checked == 8
 
 
 def test_token_is_new_at_each_start(tmp_path):

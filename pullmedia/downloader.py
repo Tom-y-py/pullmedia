@@ -1,5 +1,7 @@
 import copy
+import logging
 import re
+import subprocess
 import tempfile
 import threading
 import time
@@ -9,9 +11,11 @@ from urllib.parse import parse_qs, urlsplit
 
 import deno
 import yt_dlp
-from mutagen.mp4 import MP4
+from mutagen.mp4 import MP4, MP4Cover
 
 from pullmedia import naming
+
+log = logging.getLogger(__name__)
 
 VIDEO_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"}
 SHORT_HOST = "youtu.be"
@@ -29,6 +33,9 @@ PICTURE_SHARE = 0.9
 # that wait has usually passed by the time the user starts the download.
 LOOKUP_LIFETIME_SECONDS = 60 * 60
 
+COVER_TYPES = {".jpg", ".jpeg", ".png", ".webp"}
+COVER_SECONDS = 30
+
 _place_lock = threading.Lock()
 
 
@@ -38,6 +45,14 @@ class InvalidLink(ValueError):
 
 class DownloadFailed(Exception):
     pass
+
+
+class Cancelled(Exception):
+    pass
+
+
+def _never():
+    return False
 
 
 @dataclass(frozen=True)
@@ -116,8 +131,12 @@ def lookup_video(video_id):
     )
 
 
-def download_audio(video, details, root, folder, playlist_index=None, on_progress=lambda fraction: None):
+def download_audio(
+    video, details, root, folder, playlist_index=None,
+    on_progress=lambda fraction: None, is_cancelled=_never,
+):
     options = {
+        "writethumbnail": True,
         "format": "ba[ext=m4a]/ba",
         "format_sort": ["lang", "channels:2"],
         "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": "m4a"}],
@@ -131,13 +150,19 @@ def download_audio(video, details, root, folder, playlist_index=None, on_progres
             audio["\xa9alb"] = details.album
         if playlist_index is not None:
             audio["trkn"] = [(playlist_index, 0)]
+        cover = _square_cover(path.parent)
+        if cover:
+            audio["covr"] = [MP4Cover(cover, MP4Cover.FORMAT_JPEG)]
         audio.save()
 
     name = naming.audio_filename(details)
-    return _download(video, options, root, folder, name, on_progress, finish=tag)
+    return _download(video, options, root, folder, name, on_progress, is_cancelled, finish=tag)
 
 
-def download_video(video, root, folder, playlist_index=None, on_progress=lambda fraction: None):
+def download_video(
+    video, root, folder, playlist_index=None,
+    on_progress=lambda fraction: None, is_cancelled=_never,
+):
     options = {
         "format": "bv*+ba/b",
         "format_sort": ["lang", "res:1080", "vcodec:h264", "channels:2", "acodec:aac"],
@@ -147,10 +172,10 @@ def download_video(video, root, folder, playlist_index=None, on_progress=lambda 
     name = naming.video_filename(
         video.upload_date, video.channel, video.title, video.id, playlist_index
     )
-    return _download(video, options, root, folder, name, on_progress)
+    return _download(video, options, root, folder, name, on_progress, is_cancelled)
 
 
-def _download(video, options, root, folder, name, on_progress, finish=None):
+def _download(video, options, root, folder, name, on_progress, is_cancelled, finish=None):
     target_folder = naming.resolve_folder(root, folder)
     # Kept inside root so the finished file can be moved in one instant step.
     partial = Path(root) / ".partial"
@@ -158,14 +183,16 @@ def _download(video, options, root, folder, name, on_progress, finish=None):
     with tempfile.TemporaryDirectory(dir=partial) as work:
         options = options | {
             "outtmpl": {"default": f"{work}/file.%(ext)s"},
-            "progress_hooks": [_progress_hook(on_progress)],
+            "progress_hooks": [_progress_hook(on_progress, is_cancelled)],
         }
-        _fetch(video, options)
+        _fetch(video, options, is_cancelled)
         result = Path(work) / f"file{Path(name).suffix}"
         if not result.is_file():
             raise DownloadFailed("The download finished without producing a file.")
         if finish:
             finish(result)
+        if is_cancelled():
+            raise Cancelled
         with _place_lock:
             target_folder.mkdir(parents=True, exist_ok=True)
             target = naming.unique_path(target_folder / name)
@@ -174,7 +201,26 @@ def _download(video, options, root, folder, name, on_progress, finish=None):
     return target
 
 
-def _fetch(video, options):
+def _square_cover(folder):
+    """The middle of the thumbnail as a JPEG, or None. A song without a cover
+    is still worth keeping, so problems here never fail the download."""
+    source = next((p for p in folder.iterdir() if p.suffix in COVER_TYPES), None)
+    if source is None:
+        return None
+    target = folder / "cover.out"
+    try:
+        subprocess.run(
+            ["ffmpeg", "-v", "error", "-i", source, "-vf", "crop='min(iw,ih)':'min(iw,ih)'",
+             "-frames:v", "1", "-q:v", "3", "-c:v", "mjpeg", "-f", "image2", target],
+            check=True, capture_output=True, timeout=COVER_SECONDS,
+        )
+        return target.read_bytes()
+    except (subprocess.SubprocessError, OSError) as error:
+        log.warning("Saved a song without its cover: %s", error)
+        return None
+
+
+def _fetch(video, options, is_cancelled):
     if time.monotonic() - video.looked_up_at < LOOKUP_LIFETIME_SECONDS:
         try:
             with _youtube_dl(options) as ydl:
@@ -182,13 +228,17 @@ def _fetch(video, options):
             return
         except yt_dlp.utils.YoutubeDLError:
             pass
+    if is_cancelled():
+        raise Cancelled
     _extract(_video_url(video.id), options, download=True)
 
 
-def _progress_hook(on_progress):
+def _progress_hook(on_progress, is_cancelled=_never):
     streams = []
 
     def hook(status):
+        if is_cancelled():
+            raise Cancelled
         total = status.get("total_bytes") or status.get("total_bytes_estimate")
         if status.get("status") != "downloading" or not total:
             return

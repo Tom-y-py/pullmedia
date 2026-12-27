@@ -33,16 +33,18 @@ class FakeDownloads:
         self.errors = {}
         self.started = []
 
-    def audio(self, video, details, root, folder, playlist_index, on_progress):
-        return self.run(video, on_progress, playlist_index)
+    def audio(self, video, details, root, folder, playlist_index, on_progress, is_cancelled):
+        return self.run(video, on_progress, playlist_index, is_cancelled)
 
-    def video(self, video, root, folder, playlist_index, on_progress):
-        return self.run(video, on_progress, playlist_index)
+    def video(self, video, root, folder, playlist_index, on_progress, is_cancelled):
+        return self.run(video, on_progress, playlist_index, is_cancelled)
 
-    def run(self, video, on_progress, playlist_index=None):
+    def run(self, video, on_progress, playlist_index, is_cancelled):
         self.started.append((video.id, playlist_index))
         on_progress(0.5)
-        assert self.release.wait(5)
+        while not self.release.wait(0.005):
+            if is_cancelled():
+                raise downloader.Cancelled
         if video.id in self.errors:
             raise self.errors[video.id]
         return Path(f"/files/{video.id}")
@@ -129,6 +131,46 @@ def test_retry_runs_a_failed_job_again(queue, downloads, history):
     queue.retry(job_id)
     assert statuses(queue)["v"] == "done"
     assert len(downloads.started) == 2
+
+
+def test_cancelling_a_waiting_and_a_running_job(queue, downloads, history):
+    ids = {name: queue.add(make_job(name)) for name in ["a", "b", "c", "waiting", "last"]}
+    wait_until(lambda: len(downloads.started) == 3)
+    queue.cancel(ids["waiting"])
+    assert statuses(queue)["waiting"] == "cancelled"
+    queue.cancel(ids["a"])
+    wait_until(lambda: statuses(queue)["a"] == "cancelled")
+    wait_until(lambda: statuses(queue)["last"] == "downloading")
+
+    downloads.release.set()
+    wait_until(lambda: list(statuses(queue).values()).count("done") == 3)
+    assert statuses(queue)["waiting"] == "cancelled"
+    assert "waiting" not in [name for name, _ in downloads.started]
+    assert not history.contains("audio", "a")
+    queue.cancel(ids["b"])
+    assert statuses(queue)["b"] == "done"
+
+
+def test_job_cancelled_while_waiting_and_retried_runs_once(queue, downloads):
+    for name in ["a", "b", "c"]:
+        queue.add(make_job(name))
+    job_id = queue.add(make_job("again"))
+    for _ in range(3):
+        queue.cancel(job_id)
+        queue.retry(job_id)
+    downloads.release.set()
+    wait_until(lambda: set(statuses(queue).values()) == {"done"})
+    queue.close(wait=True)
+    assert [name for name, _ in downloads.started].count("again") == 1
+
+
+def test_cancel_all(queue, downloads):
+    for number in range(6):
+        queue.add(make_job(f"v{number}"))
+    wait_until(lambda: len(downloads.started) == 3)
+    queue.cancel_all()
+    wait_until(lambda: set(statuses(queue).values()) == {"cancelled"})
+    assert len(downloads.started) == 3
 
 
 def test_adding_the_same_download_twice_runs_it_once(queue, downloads):

@@ -133,6 +133,19 @@ def create_app(roots, history, queue, port=PORT):
             abort(404, "This download no longer exists.")
         return jsonify(ok=True)
 
+    @app.post("/api/jobs/<job_id>/cancel")
+    def cancel_job(job_id):
+        try:
+            queue.cancel(job_id)
+        except KeyError:
+            abort(404, "This download no longer exists.")
+        return jsonify(ok=True)
+
+    @app.post("/api/jobs/cancel")
+    def cancel_all_jobs():
+        queue.cancel_all()
+        return jsonify(ok=True)
+
     @app.get("/api/folders")
     def list_folders():
         return jsonify({kind: _folders(root) for kind, root in roots.items()})

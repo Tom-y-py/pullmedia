@@ -5,6 +5,7 @@
 
 const PARALLEL_LOOKUPS = 3;
 const POLL_MS = 500;
+const ACTIVE = ["queued", "downloading", "cancelling"];
 const TOKEN = document.querySelector('meta[name="pullmedia-token"]').content;
 
 const $ = (id) => document.getElementById(id);
@@ -274,7 +275,7 @@ async function pollJobs() {
     while (active) {
       const { jobs } = await api("/api/jobs");
       jobs.forEach(showJob);
-      const waiting = jobs.filter((job) => job.status === "queued" || job.status === "downloading");
+      const waiting = jobs.filter((job) => ACTIVE.includes(job.status));
       showSummary(jobs, waiting.length);
       active = waiting.length > 0;
       if (active) await new Promise((resolve) => setTimeout(resolve, POLL_MS));
@@ -290,9 +291,12 @@ async function pollJobs() {
 function showSummary(jobs, waiting) {
   const count = (status) => jobs.filter((job) => job.status === status).length;
   const parts = [`${count("done")} of ${jobs.length} done`];
-  if (count("failed")) parts.push(`${count("failed")} failed`);
+  for (const status of ["failed", "cancelled"]) {
+    if (count(status)) parts.push(`${count(status)} ${status}`);
+  }
   $("download-status").textContent = parts.join(", ");
   $("downloads").hidden = !jobs.length;
+  $("cancel-all").hidden = !jobs.some((job) => job.status === "queued" || job.status === "downloading");
   $("back").hidden = waiting > 0 || !lastBatch.length;
   document.title = waiting ? `(${waiting}) PullMedia` : "PullMedia";
 }
@@ -307,11 +311,14 @@ function showJob(job) {
       state: element("span"),
       retry: element("button", { type: "button", textContent: "Retry" }),
     };
-    item.retry.addEventListener("click", () => retry(job.id, item.retry));
+    item.cancel = element("button", { type: "button", textContent: "Cancel" });
+    item.retry.addEventListener("click", () => act(`/api/jobs/${job.id}/retry`, item.retry));
+    item.cancel.addEventListener("click", () => act(`/api/jobs/${job.id}/cancel`, item.cancel));
     item.node = element("li", {},
       element("div", { className: "name" }, item.name, item.detail),
       item.bar,
-      element("div", { className: "state" }, item.state, item.retry));
+      element("div", { className: "state" }, item.state),
+      element("div", { className: "action" }, item.retry, item.cancel));
     jobItems.set(job.id, item);
     $("jobs").append(item.node);
   }
@@ -326,15 +333,18 @@ function showJob(job) {
     queued: "Waiting",
     downloading: job.progress ? `${Math.floor(job.progress * 100)}%` : "Starting",
     done: "Done",
-    failed: "",
+    failed: "Failed",
+    cancelling: "Cancelling",
+    cancelled: "Cancelled",
   }[job.status];
-  item.retry.hidden = !failed;
+  item.retry.hidden = !failed && job.status !== "cancelled";
+  item.cancel.hidden = job.status !== "queued" && job.status !== "downloading";
 }
 
-async function retry(jobId, button) {
+async function act(path, button) {
   button.disabled = true;
   try {
-    await api(`/api/jobs/${jobId}/retry`, {});
+    await api(path, {});
     pollJobs();
   } catch {
     // The reason is already shown at the top of the page.
@@ -361,6 +371,7 @@ $("look-up").addEventListener("click", lookUpLinks);
 $("clear").addEventListener("click", () => removeRows([...rows.values()]));
 $("bulk-apply").addEventListener("click", fillTickedRows);
 $("download").addEventListener("click", download);
+$("cancel-all").addEventListener("click", () => act("/api/jobs/cancel", $("cancel-all")));
 $("back").addEventListener("click", backToReview);
 $("folder").addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !$("download").disabled) download();
